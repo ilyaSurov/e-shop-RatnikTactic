@@ -1,0 +1,35 @@
+# Build binaries
+*.exe
+*.dll
+*.so
+*.dylib
+main
+cmd/api/main
+bin/
+
+# Go
+vendor/
+go.work.sum
+
+# Docker
+.dockerenv
+docker-compose.override.yml
+
+# IDE / editors
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# OS junk
+**/*.log
+**/*.tmp
+
+# Local env
+.env
+
+# Coverage
+coverage.txt
+profile.out
