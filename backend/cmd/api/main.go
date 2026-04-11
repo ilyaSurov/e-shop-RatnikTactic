@@ -3,6 +3,7 @@ package main
 import (
 	"backend/internal/config"
 	"backend/internal/handler"
+	"backend/internal/middleware"
 	"backend/internal/repository"
 	"backend/internal/service"
 	"context"
@@ -34,6 +35,19 @@ func main() {
 
 	// 4. Gin
 	r := gin.Default()
+
+	r.Use(middleware.JWTAuth())
+
+	// теперь все роуты ниже автоматически проверяют JWT:
+	r.GET("/protected", func(c *gin.Context) {
+		userID, _ := c.Get("user_id")
+		role, _ := c.Get("role")
+		c.JSON(200, gin.H{
+			"message": "you are authorized",
+			"user_id": userID,
+			"role":    role,
+		})
+	})
 
 	// 5. Роуты
 	r.POST("/register", authHandler.Register)
