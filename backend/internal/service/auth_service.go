@@ -5,13 +5,14 @@ import (
 	"backend/internal/repository"
 	"backend/internal/util"
 	"context"
+	"errors"
 )
 
 type AuthService struct {
-	userRepo repository.UserRepository
+	userRepo *repository.UserRepository
 }
 
-func NewAuthService(userRepo repository.UserRepository) *AuthService {
+func NewAuthService(userRepo *repository.UserRepository) *AuthService {
 	return &AuthService{userRepo: userRepo}
 }
 
@@ -74,4 +75,4 @@ func (s *AuthService) GenerateRefreshToken(ctx context.Context, userID uint) (st
 }
 
 // ErrInvalidCredentials — custom error constant
-var ErrInvalidCredentials = "invalid credentials"
+var ErrInvalidCredentials = errors.New("invalid credentials")

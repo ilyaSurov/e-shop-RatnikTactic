@@ -5,18 +5,20 @@ import (
 	"backend/internal/model"
 	"backend/internal/repository"
 	"context"
+	"errors"
 )
 
 type OrderService struct {
-	orderRepo *repository.OrderRepository
-	cartRepo  *repository.CartRepository
-	// productRepo может быть использован для проверки stock
+	orderRepo   *repository.OrderRepository
+	cartRepo    *repository.CartRepository
+	productRepo *repository.ProductRepository
 }
 
-func NewOrderService(orderRepo *repository.OrderRepository, cartRepo *repository.CartRepository) *OrderService {
+func NewOrderService(orderRepo *repository.OrderRepository, cartRepo *repository.CartRepository, productRepo *repository.ProductRepository) *OrderService {
 	return &OrderService{
-		orderRepo: orderRepo,
-		cartRepo:  cartRepo,
+		orderRepo:   orderRepo,
+		cartRepo:    cartRepo,
+		productRepo: productRepo,
 	}
 }
 
@@ -35,8 +37,11 @@ func (s *OrderService) CreateOrderFromCart(ctx context.Context, userID uint, add
 	// 2. Создаём Order
 	total := 0.0
 	for _, item := range cartItems {
-		// здесь ты можешь запросить реальную цену товара из Product
-		price := 100.0 // УСЛОВНО
+		product, err := s.productRepo.GetProductByID(ctx, item.ProductID)
+		if err != nil {
+			return nil, nil, err
+		}
+		price := product.Price
 		total += price * float64(item.Quantity)
 	}
 
@@ -57,14 +62,17 @@ func (s *OrderService) CreateOrderFromCart(ctx context.Context, userID uint, add
 	// 3. Создаём OrderItems и списываем stock (заглушка stock, пока не реализован продукт)
 	var orderItems []model.OrderItem
 	for _, cartItem := range cartItems {
-		// здесь можно копировать title, price из Product
-		price := 100.0
+		product, err := s.productRepo.GetProductByID(ctx, cartItem.ProductID)
+		if err != nil {
+			return nil, nil, err
+		}
+		price := product.Price
 		totalItemPrice := price * float64(cartItem.Quantity)
 
 		item := model.OrderItem{
 			OrderID:    order.ID,
 			ProductID:  cartItem.ProductID,
-			Title:      "Example Product", // из Product
+			Title:      product.Title,
 			Price:      price,
 			Quantity:   cartItem.Quantity,
 			TotalPrice: totalItemPrice,
@@ -75,6 +83,10 @@ func (s *OrderService) CreateOrderFromCart(ctx context.Context, userID uint, add
 		}
 
 		orderItems = append(orderItems, item)
+	}
+
+	if err := s.cartRepo.ClearCart(ctx, userID); err != nil {
+		return nil, nil, err
 	}
 
 	return order, orderItems, nil
@@ -100,4 +112,4 @@ func (s *OrderService) GetOrderDetails(ctx context.Context, orderID uint) (*mode
 	return order, items, nil
 }
 
-var ErrCartEmpty = "cart is empty, cannot create order"
+var ErrCartEmpty = errors.New("cart is empty, cannot create order")

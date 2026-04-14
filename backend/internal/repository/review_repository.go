@@ -39,3 +39,11 @@ func (r *ReviewRepository) ApproveReview(ctx context.Context, reviewID uint) err
 		Update("is_approved", true).
 		Error
 }
+
+func (r *ReviewRepository) SetApproved(ctx context.Context, reviewID uint, approved bool) error {
+	return r.db.WithContext(ctx).
+		Model(&model.Review{}).
+		Where("id = ?", reviewID).
+		Update("is_approved", approved).
+		Error
+}

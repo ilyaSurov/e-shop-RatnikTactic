@@ -28,3 +28,10 @@ func (s *CartService) AddToCart(ctx context.Context, userID, productID uint, qua
 func (s *CartService) RemoveFromCart(ctx context.Context, userID, productID uint) error {
 	return s.cartRepo.RemoveFromCart(ctx, userID, productID)
 }
+
+func (s *CartService) UpdateQuantity(ctx context.Context, userID, productID, quantity uint) error {
+	if quantity == 0 {
+		quantity = 1
+	}
+	return s.cartRepo.UpdateQuantity(ctx, userID, productID, quantity)
+}

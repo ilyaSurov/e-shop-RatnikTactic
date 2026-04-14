@@ -34,3 +34,7 @@ func (r *UserRepository) FindUserByID(ctx context.Context, userID uint) (*model.
 	}
 	return &user, nil
 }
+
+func (r *UserRepository) UpdateUser(ctx context.Context, user *model.User) error {
+	return r.db.WithContext(ctx).Save(user).Error
+}

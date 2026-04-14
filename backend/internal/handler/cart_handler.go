@@ -21,6 +21,10 @@ type addToCartRequest struct {
 	Quantity  *uint `json:"quantity,omitempty"` // опционально
 }
 
+type updateCartQuantityRequest struct {
+	Quantity uint `json:"quantity" binding:"required"`
+}
+
 func (h *CartHandler) GetCart(c *gin.Context) {
 	userID, exists := c.Get("user_id")
 	if !exists {
@@ -85,4 +89,32 @@ func (h *CartHandler) RemoveFromCart(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "product removed from cart"})
+}
+
+func (h *CartHandler) UpdateQuantity(c *gin.Context) {
+	userID, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	productIDStr := c.Param("product_id")
+	productID, err := strconv.ParseUint(productIDStr, 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid product_id"})
+		return
+	}
+
+	var req updateCartQuantityRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := h.cartService.UpdateQuantity(c, userID.(uint), uint(productID), req.Quantity); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "cart item quantity updated"})
 }

@@ -8,7 +8,7 @@ import (
 	"backend/internal/model"
 	"backend/internal/repository"
 	"backend/internal/service"
-	"context"
+	"backend/internal/storage"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -25,10 +25,14 @@ func main() {
 	defer logger.Sync()
 
 	// 3. Подключение к PostgreSQL
-	dsn := cfg.DBHost + ":" + cfg.DBPort + " dbname=" + cfg.DBName +
+	dsn := "host=" + cfg.DBHost + " port=" + cfg.DBPort + " dbname=" + cfg.DBName +
 		" user=" + cfg.DBUser + " password=" + cfg.DBPassword +
 		" sslmode=disable"
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.AutoMigrate(
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		logger.Fatal("failed to connect database", zap.Error(err))
+	}
+	if err := db.AutoMigrate(
 		&model.User{},
 		&model.Product{},
 		&model.Category{},
@@ -36,14 +40,17 @@ func main() {
 		&model.ProductCharacteristic{},
 		&model.Image{},
 		&model.CartItem{},
+		&model.Favorite{},
 		&model.Order{},
 		&model.OrderItem{},
-	))
-	if err != nil {
-		logger.Fatal("failed to connect database", zap.Error(err))
+		&model.Feedback{},
+		&model.Review{},
+	); err != nil {
+		logger.Fatal("failed to run migrations", zap.Error(err))
 	}
-
-	ctx := context.Background()
+	if err := storage.InitUploadsDir(); err != nil {
+		logger.Fatal("failed to init uploads dir", zap.Error(err))
+	}
 
 	// 4. Репозитории
 	userRepo := repository.NewUserRepository(db)
@@ -51,21 +58,40 @@ func main() {
 	orderRepo := repository.NewOrderRepository(db)
 	productRepo := repository.NewProductRepository(db)
 	imageRepo := repository.NewImageRepository(db)
-	// аналогично можно добавить categoryRepo, characteristicRepo
+	categoryRepo := repository.NewCategoryRepository(db)
+	characteristicRepo := repository.NewCharacteristicRepository(db)
+	favoriteRepo := repository.NewFavoriteRepository(db)
+	feedbackRepo := repository.NewFeedbackRepository(db)
+	reviewRepo := repository.NewReviewRepository(db)
+	dashboardRepo := repository.NewDashboardRepository(db)
 
 	// 5. Сервисы
 	authService := service.NewAuthService(userRepo)
+	userService := service.NewUserService(userRepo)
 	cartService := service.NewCartService(cartRepo)
-	orderService := service.NewOrderService(orderRepo, cartRepo)
+	orderService := service.NewOrderService(orderRepo, cartRepo, productRepo)
 	productService := service.NewProductService(productRepo)
-	// imageService можно создать позже, когда storage.LocalStorage будет готов
+	imageService := service.NewImageService(imageRepo)
+	categoryService := service.NewCategoryService(categoryRepo)
+	characteristicService := service.NewCharacteristicService(characteristicRepo)
+	favoriteService := service.NewFavoriteService(favoriteRepo)
+	feedbackService := service.NewFeedbackService(feedbackRepo)
+	reviewService := service.NewReviewService(reviewRepo)
+	dashboardService := service.NewDashboardService(dashboardRepo)
 
 	// 6. Хендлеры
 	authHandler := handler.NewAuthHandler(authService)
+	userHandler := handler.NewUserHandler(userService)
 	cartHandler := handler.NewCartHandler(cartService)
 	orderHandler := handler.NewOrderHandler(orderService)
 	productHandler := handler.NewProductHandler(productService)
-	// imageHandler := handler.NewImageHandler(imageService)
+	imageHandler := handler.NewImageHandler(imageService)
+	categoryHandler := handler.NewCategoryHandler(categoryService)
+	characteristicHandler := handler.NewCharacteristicHandler(characteristicService)
+	favoriteHandler := handler.NewFavoriteHandler(favoriteService)
+	feedbackHandler := handler.NewFeedbackHandler(feedbackService)
+	reviewHandler := handler.NewReviewHandler(reviewService)
+	dashboardHandler := handler.NewDashboardHandler(dashboardService)
 
 	// 7. Gin
 	r := gin.New()
@@ -79,6 +105,8 @@ func main() {
 	// 9. Роуты
 	r.POST("/register", authHandler.Register)
 	r.POST("/login", authHandler.Login)
+	r.POST("/feedback", feedbackHandler.CreateFeedback)
+	r.GET("/reviews", reviewHandler.GetPublishedReviews)
 
 	// Обычные пользователи
 	authorized := r.Group("", authMiddleware)
@@ -87,14 +115,24 @@ func main() {
 		authorized.GET("/cart", cartHandler.GetCart)
 		authorized.POST("/cart", cartHandler.AddToCart)
 		authorized.DELETE("/cart/:product_id", cartHandler.RemoveFromCart)
+		authorized.PATCH("/cart/:product_id", cartHandler.UpdateQuantity)
 
 		// заказы
+		authorized.POST("/orders", orderHandler.CreateOrder)
 		authorized.GET("/orders", orderHandler.GetOrders)
 		authorized.GET("/orders/:id", orderHandler.GetOrderDetails)
+		authorized.GET("/profile", userHandler.GetProfile)
+		authorized.PUT("/profile", userHandler.UpdateProfile)
+		authorized.GET("/favorites", favoriteHandler.GetFavorites)
+		authorized.POST("/favorites", favoriteHandler.AddToFavorite)
+		authorized.DELETE("/favorites/:product_id", favoriteHandler.RemoveFromFavorite)
+		authorized.POST("/reviews", reviewHandler.CreateReview)
 
 		// продукты (только просмотр)
 		authorized.GET("/products", productHandler.GetProducts)
 		authorized.GET("/products/:id", productHandler.GetProduct)
+		authorized.GET("/categories", categoryHandler.GetCategories)
+		authorized.GET("/characteristics", characteristicHandler.GetCharacteristics)
 	}
 
 	// Админ
@@ -105,9 +143,15 @@ func main() {
 		admin.PUT("/products/:id", productHandler.UpdateProduct)
 		admin.DELETE("/products/:id", productHandler.DeleteProduct)
 
-		// галерея продукта (заглушка, если imageService готов)
-		// admin.POST("/products/:product_id/images", imageHandler.UploadImage)
-		// admin.GET("/products/:product_id/images", imageHandler.GetImagesByProduct)
+		admin.POST("/products/:product_id/images", imageHandler.UploadImage)
+		admin.GET("/products/:product_id/images", imageHandler.GetImagesByProduct)
+		admin.POST("/categories", categoryHandler.CreateCategory)
+		admin.POST("/characteristics", characteristicHandler.CreateCharacteristic)
+		admin.GET("/feedback", feedbackHandler.GetFeedbacks)
+		admin.PATCH("/feedback/:id/status", feedbackHandler.SetProcessed)
+		admin.GET("/admin/reviews", reviewHandler.GetAllReviews)
+		admin.PATCH("/admin/reviews/:id/status", reviewHandler.SetApproved)
+		admin.GET("/admin/dashboard/health", dashboardHandler.Health)
 	}
 
 	// 10. Запуск

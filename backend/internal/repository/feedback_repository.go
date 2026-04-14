@@ -27,3 +27,19 @@ func (r *FeedbackRepository) GetUnprocessed(ctx context.Context) ([]model.Feedba
 	}
 	return f, nil
 }
+
+func (r *FeedbackRepository) GetAll(ctx context.Context) ([]model.Feedback, error) {
+	var f []model.Feedback
+	if err := r.db.WithContext(ctx).Order("created_at DESC").Find(&f).Error; err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+func (r *FeedbackRepository) SetProcessed(ctx context.Context, feedbackID uint, processed bool) error {
+	return r.db.WithContext(ctx).
+		Model(&model.Feedback{}).
+		Where("id = ?", feedbackID).
+		Update("is_processed", processed).
+		Error
+}

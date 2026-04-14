@@ -25,11 +25,15 @@ func (r *CartRepository) GetCartByUserID(ctx context.Context, userID uint) ([]mo
 
 func (r *CartRepository) AddToCart(ctx context.Context, userID, productID uint, quantity uint) error {
 	var item model.CartItem
-	if err := r.db.WithContext(ctx).Where("user_id = ? AND product_id = ?", userID, productID).
-		First(&item).Error; err == nil {
+	err := r.db.WithContext(ctx).Where("user_id = ? AND product_id = ?", userID, productID).
+		First(&item).Error
+	if err == nil {
 		// если товар уже есть — увеличить количество
 		item.Quantity += quantity
 		return r.db.WithContext(ctx).Save(&item).Error
+	}
+	if err != gorm.ErrRecordNotFound {
+		return err
 	}
 
 	// если товара ещё нет — создать новый
@@ -45,4 +49,19 @@ func (r *CartRepository) RemoveFromCart(ctx context.Context, userID, productID u
 	return r.db.WithContext(ctx).
 		Where("user_id = ? AND product_id = ?", userID, productID).
 		Delete(&model.CartItem{}).Error
+}
+
+func (r *CartRepository) UpdateQuantity(ctx context.Context, userID, productID, quantity uint) error {
+	return r.db.WithContext(ctx).
+		Model(&model.CartItem{}).
+		Where("user_id = ? AND product_id = ?", userID, productID).
+		Update("quantity", quantity).
+		Error
+}
+
+func (r *CartRepository) ClearCart(ctx context.Context, userID uint) error {
+	return r.db.WithContext(ctx).
+		Where("user_id = ?", userID).
+		Delete(&model.CartItem{}).
+		Error
 }

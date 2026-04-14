@@ -5,7 +5,8 @@ import "time"
 
 type Review struct {
 	ID          uint      `json:"id" gorm:"primaryKey"`
-	FullName    string    `json:"full_name" gorm:"not null"`
+	UserID      uint      `json:"user_id" gorm:"index"`
+	FullName    string    `json:"full_name"`
 	Email       string    `json:"email"`
 	Phone       string    `json:"phone"`
 	Description string    `json:"description" gorm:"not null"`

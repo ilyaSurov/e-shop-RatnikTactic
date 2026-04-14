@@ -11,18 +11,16 @@ import (
 
 type ImageService struct {
 	imageRepo *repository.ImageRepository
-	storage   *storage.LocalStorage
 }
 
-func NewImageService(imageRepo *repository.ImageRepository, localStorage *storage.LocalStorage) *ImageService {
+func NewImageService(imageRepo *repository.ImageRepository) *ImageService {
 	return &ImageService{
 		imageRepo: imageRepo,
-		storage:   localStorage,
 	}
 }
 
 func (s *ImageService) UploadImage(ctx context.Context, productID uint, file io.Reader, filename string) (string, error) {
-	src, err := s.storage.SaveImage(file, productID, filename)
+	src, err := storage.SaveImage(file, productID, filename)
 	if err != nil {
 		return "", err
 	}
@@ -38,4 +36,8 @@ func (s *ImageService) UploadImage(ctx context.Context, productID uint, file io.
 	}
 
 	return src, nil
+}
+
+func (s *ImageService) GetImagesByProductID(ctx context.Context, productID uint) ([]model.Image, error) {
+	return s.imageRepo.GetImagesByProductID(ctx, productID)
 }
