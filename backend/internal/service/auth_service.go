@@ -6,6 +6,9 @@ import (
 	"backend/internal/util"
 	"context"
 	"errors"
+	"strings"
+
+	"gorm.io/gorm"
 )
 
 type AuthService struct {
@@ -76,3 +79,44 @@ func (s *AuthService) GenerateRefreshToken(ctx context.Context, userID uint) (st
 
 // ErrInvalidCredentials — custom error constant
 var ErrInvalidCredentials = errors.New("invalid credentials")
+
+func (s *AuthService) SeedInitialAdmin(ctx context.Context, email, password string) (bool, error) {
+	adminCount, err := s.userRepo.CountByRole(ctx, model.RoleAdmin)
+	if err != nil {
+		return false, err
+	}
+	if adminCount > 0 {
+		return false, nil
+	}
+
+	email = strings.TrimSpace(email)
+	if email == "" || password == "" {
+		return false, errors.New("admin seed requires ADMIN_EMAIL and ADMIN_PASSWORD")
+	}
+
+	existing, err := s.userRepo.FindUserByEmail(ctx, email)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, err
+	}
+	if existing != nil {
+		existing.Role = model.RoleAdmin
+		if err := s.userRepo.UpdateUser(ctx, existing); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+
+	hashedPassword, err := util.HashPassword(password)
+	if err != nil {
+		return false, err
+	}
+	admin := &model.User{
+		Email:        email,
+		PasswordHash: hashedPassword,
+		Role:         model.RoleAdmin,
+	}
+	if err := s.userRepo.CreateUser(ctx, admin); err != nil {
+		return false, err
+	}
+	return true, nil
+}

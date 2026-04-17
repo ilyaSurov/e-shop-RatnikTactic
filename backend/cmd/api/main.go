@@ -9,6 +9,7 @@ import (
 	"backend/internal/repository"
 	"backend/internal/service"
 	"backend/internal/storage"
+	"context"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -79,6 +80,18 @@ func main() {
 	reviewService := service.NewReviewService(reviewRepo)
 	dashboardService := service.NewDashboardService(dashboardRepo)
 
+	if cfg.SeedAdmin {
+		seeded, err := authService.SeedInitialAdmin(context.Background(), cfg.AdminEmail, cfg.AdminPass)
+		if err != nil {
+			logger.Fatal("failed to seed initial admin", zap.Error(err))
+		}
+		if seeded {
+			logger.Info("initial admin seeded", zap.String("email", cfg.AdminEmail))
+		} else {
+			logger.Info("admin seed skipped: admin already exists")
+		}
+	}
+
 	// 6. Хендлеры
 	authHandler := handler.NewAuthHandler(authService)
 	userHandler := handler.NewUserHandler(userService)
@@ -143,8 +156,8 @@ func main() {
 		admin.PUT("/products/:id", productHandler.UpdateProduct)
 		admin.DELETE("/products/:id", productHandler.DeleteProduct)
 
-		admin.POST("/products/:product_id/images", imageHandler.UploadImage)
-		admin.GET("/products/:product_id/images", imageHandler.GetImagesByProduct)
+		admin.POST("/product-images/:product_id", imageHandler.UploadImage)
+		admin.GET("/product-images/:product_id", imageHandler.GetImagesByProduct)
 		admin.POST("/categories", categoryHandler.CreateCategory)
 		admin.POST("/characteristics", characteristicHandler.CreateCharacteristic)
 		admin.GET("/feedback", feedbackHandler.GetFeedbacks)
