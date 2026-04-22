@@ -10,11 +10,12 @@ import (
 )
 
 type ImageHandler struct {
-	imageService *service.ImageService
+	imageService   *service.ImageService
+	productService *service.ProductService
 }
 
-func NewImageHandler(imageService *service.ImageService) *ImageHandler {
-	return &ImageHandler{imageService: imageService}
+func NewImageHandler(imageService *service.ImageService, productService *service.ProductService) *ImageHandler {
+	return &ImageHandler{imageService: imageService, productService: productService}
 }
 
 func (h *ImageHandler) UploadImage(c *gin.Context) {
@@ -43,17 +44,41 @@ func (h *ImageHandler) UploadImage(c *gin.Context) {
 
 func (h *ImageHandler) GetImagesByProduct(c *gin.Context) {
 	productIDStr := c.Param("product_id")
+	if productIDStr == "" {
+		productIDStr = c.Param("id")
+	}
 	productID, err := strconv.ParseUint(productIDStr, 10, 32)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid product id"})
 		return
 	}
 
-	images, err := h.imageService.GetImagesByProductID(c, uint(productID))
+	product, err := h.productService.GetProductByID(c, uint(productID))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "product not found"})
+		return
+	}
+
+	images, err := h.imageService.GetGalleryImagesByProductID(c, uint(productID), product.SrcMainImg)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
 	}
 
 	c.JSON(http.StatusOK, images)
+}
+
+func (h *ImageHandler) DeleteImage(c *gin.Context) {
+	imageIDStr := c.Param("id")
+	imageID, err := strconv.ParseUint(imageIDStr, 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid image id"})
+		return
+	}
+
+	if err := h.imageService.DeleteImage(c, uint(imageID)); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "image deleted"})
 }

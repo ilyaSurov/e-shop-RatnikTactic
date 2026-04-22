@@ -47,3 +47,15 @@ func (r *OrderRepository) GetOrderItems(ctx context.Context, orderID uint) ([]mo
 	}
 	return items, nil
 }
+
+func (r *OrderRepository) GetAllOrders(ctx context.Context) ([]model.Order, error) {
+	var orders []model.Order
+	if err := r.db.WithContext(ctx).Order("created_at DESC").Find(&orders).Error; err != nil {
+		return nil, err
+	}
+	return orders, nil
+}
+
+func (r *OrderRepository) UpdateOrder(ctx context.Context, order *model.Order) error {
+	return r.db.WithContext(ctx).Save(order).Error
+}

@@ -46,3 +46,15 @@ func (r *UserRepository) CountByRole(ctx context.Context, role string) (int64, e
 	}
 	return count, nil
 }
+
+func (r *UserRepository) GetAllUsers(ctx context.Context) ([]model.User, error) {
+	var users []model.User
+	if err := r.db.WithContext(ctx).Order("created_at DESC").Find(&users).Error; err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
+func (r *UserRepository) DeleteUser(ctx context.Context, userID uint) error {
+	return r.db.WithContext(ctx).Where("id = ?", userID).Delete(&model.User{}).Error
+}

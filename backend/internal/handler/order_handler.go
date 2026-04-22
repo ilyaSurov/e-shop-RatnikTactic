@@ -24,6 +24,10 @@ type createOrderRequest struct {
 	Email   string `json:"email" binding:"required,email"`
 }
 
+type setOrderStatusRequest struct {
+	Status string `json:"status" binding:"required"`
+}
+
 func (h *OrderHandler) CreateOrder(c *gin.Context) {
 	userID, exists := c.Get("user_id")
 	if !exists {
@@ -70,6 +74,13 @@ func (h *OrderHandler) GetOrders(c *gin.Context) {
 }
 
 func (h *OrderHandler) GetOrderDetails(c *gin.Context) {
+	userIDVal, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	userID := userIDVal.(uint)
+
 	orderIDStr := c.Param("id")
 	orderID, err := strconv.ParseUint(orderIDStr, 10, 32)
 	if err != nil {
@@ -79,7 +90,11 @@ func (h *OrderHandler) GetOrderDetails(c *gin.Context) {
 
 	order, items, err := h.orderService.GetOrderDetails(c, uint(orderID))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "order not found"})
+		return
+	}
+	if order.UserID != userID {
+		c.JSON(http.StatusNotFound, gin.H{"error": "order not found"})
 		return
 	}
 
@@ -87,4 +102,60 @@ func (h *OrderHandler) GetOrderDetails(c *gin.Context) {
 		"order": order,
 		"items": items,
 	})
+}
+
+// GetAdminOrderDetails — заказ и позиции для администратора (без проверки владельца).
+func (h *OrderHandler) GetAdminOrderDetails(c *gin.Context) {
+	orderIDStr := c.Param("id")
+	orderID, err := strconv.ParseUint(orderIDStr, 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"})
+		return
+	}
+
+	order, items, err := h.orderService.GetOrderDetails(c, uint(orderID))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "order not found"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"order": order,
+		"items": items,
+	})
+}
+
+func (h *OrderHandler) GetAllOrders(c *gin.Context) {
+	orders, err := h.orderService.GetAllOrders(c)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		return
+	}
+	c.JSON(http.StatusOK, orders)
+}
+
+func (h *OrderHandler) SetOrderStatus(c *gin.Context) {
+	orderIDStr := c.Param("id")
+	orderID, err := strconv.ParseUint(orderIDStr, 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"})
+		return
+	}
+
+	var req setOrderStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	order, err := h.orderService.SetOrderStatus(c, uint(orderID), req.Status)
+	if err != nil {
+		if err == service.ErrInvalidOrderStatus {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		return
+	}
+	c.JSON(http.StatusOK, order)
 }

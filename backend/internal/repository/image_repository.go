@@ -27,3 +27,15 @@ func (r *ImageRepository) GetImagesByProductID(ctx context.Context, productID ui
 	}
 	return images, nil
 }
+
+func (r *ImageRepository) GetImageByID(ctx context.Context, imageID uint) (*model.Image, error) {
+	var img model.Image
+	if err := r.db.WithContext(ctx).First(&img, imageID).Error; err != nil {
+		return nil, err
+	}
+	return &img, nil
+}
+
+func (r *ImageRepository) DeleteImage(ctx context.Context, imageID uint) error {
+	return r.db.WithContext(ctx).Where("id = ?", imageID).Delete(&model.Image{}).Error
+}

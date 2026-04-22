@@ -27,3 +27,19 @@ func (r *CharacteristicRepository) GetCharacteristics(ctx context.Context) ([]mo
 	}
 	return ch, nil
 }
+
+func (r *CharacteristicRepository) GetCharacteristicByID(ctx context.Context, characteristicID uint) (*model.Characteristic, error) {
+	var characteristic model.Characteristic
+	if err := r.db.WithContext(ctx).First(&characteristic, characteristicID).Error; err != nil {
+		return nil, err
+	}
+	return &characteristic, nil
+}
+
+func (r *CharacteristicRepository) UpdateCharacteristic(ctx context.Context, characteristic *model.Characteristic) error {
+	return r.db.WithContext(ctx).Save(characteristic).Error
+}
+
+func (r *CharacteristicRepository) DeleteCharacteristic(ctx context.Context, characteristicID uint) error {
+	return r.db.WithContext(ctx).Where("id = ?", characteristicID).Delete(&model.Characteristic{}).Error
+}

@@ -15,11 +15,30 @@ func NewCharacteristicService(repo *repository.CharacteristicRepository) *Charac
 	return &CharacteristicService{characteristicRepo: repo}
 }
 
-func (s *CharacteristicService) CreateCharacteristic(ctx context.Context, title string) error {
+func (s *CharacteristicService) CreateCharacteristic(ctx context.Context, title string) (*model.Characteristic, error) {
 	ch := &model.Characteristic{Title: title}
-	return s.characteristicRepo.CreateCharacteristic(ctx, ch)
+	if err := s.characteristicRepo.CreateCharacteristic(ctx, ch); err != nil {
+		return nil, err
+	}
+	return ch, nil
 }
 
 func (s *CharacteristicService) GetCharacteristics(ctx context.Context) ([]model.Characteristic, error) {
 	return s.characteristicRepo.GetCharacteristics(ctx)
+}
+
+func (s *CharacteristicService) UpdateCharacteristic(ctx context.Context, characteristicID uint, title string) (*model.Characteristic, error) {
+	characteristic, err := s.characteristicRepo.GetCharacteristicByID(ctx, characteristicID)
+	if err != nil {
+		return nil, err
+	}
+	characteristic.Title = title
+	if err := s.characteristicRepo.UpdateCharacteristic(ctx, characteristic); err != nil {
+		return nil, err
+	}
+	return characteristic, nil
+}
+
+func (s *CharacteristicService) DeleteCharacteristic(ctx context.Context, characteristicID uint) error {
+	return s.characteristicRepo.DeleteCharacteristic(ctx, characteristicID)
 }

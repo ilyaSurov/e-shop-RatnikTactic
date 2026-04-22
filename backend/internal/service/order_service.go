@@ -113,3 +113,27 @@ func (s *OrderService) GetOrderDetails(ctx context.Context, orderID uint) (*mode
 }
 
 var ErrCartEmpty = errors.New("cart is empty, cannot create order")
+
+var ErrInvalidOrderStatus = errors.New("invalid order status")
+
+func (s *OrderService) GetAllOrders(ctx context.Context) ([]model.Order, error) {
+	return s.orderRepo.GetAllOrders(ctx)
+}
+
+func (s *OrderService) SetOrderStatus(ctx context.Context, orderID uint, status string) (*model.Order, error) {
+	switch status {
+	case model.OrderStatusNew, model.OrderStatusInProgress, model.OrderStatusPaid, model.OrderStatusDelivered, model.OrderStatusCancelled:
+	default:
+		return nil, ErrInvalidOrderStatus
+	}
+
+	order, err := s.orderRepo.GetOrderByID(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	order.Status = status
+	if err := s.orderRepo.UpdateOrder(ctx, order); err != nil {
+		return nil, err
+	}
+	return order, nil
+}

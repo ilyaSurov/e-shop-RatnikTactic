@@ -47,3 +47,27 @@ func (s *UserService) UpdateProfile(ctx context.Context, userID uint, firstName,
 
 	return user, nil
 }
+
+func (s *UserService) GetAllUsers(ctx context.Context) ([]model.User, error) {
+	return s.userRepo.GetAllUsers(ctx)
+}
+
+func (s *UserService) SetRole(ctx context.Context, userID uint, role string) (*model.User, error) {
+	if role != model.RoleUser && role != model.RoleAdmin {
+		return nil, errors.New("invalid role")
+	}
+
+	user, err := s.userRepo.FindUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	user.Role = role
+	if err := s.userRepo.UpdateUser(ctx, user); err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+func (s *UserService) DeleteUser(ctx context.Context, userID uint) error {
+	return s.userRepo.DeleteUser(ctx, userID)
+}

@@ -77,6 +77,28 @@ func (s *AuthService) GenerateRefreshToken(ctx context.Context, userID uint) (st
 	return util.GenerateRefreshToken(user.ID, user.Role)
 }
 
+func (s *AuthService) RefreshByToken(ctx context.Context, refreshToken string) (string, string, error) {
+	claims, err := util.ParseToken(refreshToken)
+	if err != nil {
+		return "", "", ErrInvalidCredentials
+	}
+
+	user, err := s.userRepo.FindUserByID(ctx, claims.UserID)
+	if err != nil {
+		return "", "", ErrInvalidCredentials
+	}
+
+	accessToken, err := util.GenerateAccessToken(user.ID, user.Role)
+	if err != nil {
+		return "", "", err
+	}
+	nextRefreshToken, err := util.GenerateRefreshToken(user.ID, user.Role)
+	if err != nil {
+		return "", "", err
+	}
+	return accessToken, nextRefreshToken, nil
+}
+
 // ErrInvalidCredentials — custom error constant
 var ErrInvalidCredentials = errors.New("invalid credentials")
 

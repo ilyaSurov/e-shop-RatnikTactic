@@ -11,11 +11,17 @@ import (
 )
 
 type ProductHandler struct {
-	productService *service.ProductService
+	productService   *service.ProductService
+	brandService     *service.BrandService
+	categoryService  *service.CategoryService
 }
 
-func NewProductHandler(productService *service.ProductService) *ProductHandler {
-	return &ProductHandler{productService: productService}
+func NewProductHandler(productService *service.ProductService, brandService *service.BrandService, categoryService *service.CategoryService) *ProductHandler {
+	return &ProductHandler{
+		productService:  productService,
+		brandService:    brandService,
+		categoryService: categoryService,
+	}
 }
 
 // request structs для Create / Update
@@ -37,12 +43,20 @@ type updateProductRequest struct {
 	Description *string  `json:"description,omitempty"`
 	Price       *float64 `json:"price,omitempty"`
 	Stock       *uint    `json:"stock,omitempty"`
+	CategoryID  *uint    `json:"category_id,omitempty"`
+	BrandID     *uint    `json:"brand_id,omitempty"`
+	SrcMainImg  *string  `json:"src_main_img,omitempty"`
 }
 
 func (h *ProductHandler) CreateProduct(c *gin.Context) {
 	var req createProductRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if _, err := h.brandService.GetBrandByID(c, req.BrandID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid brand_id"})
 		return
 	}
 
@@ -99,6 +113,19 @@ func (h *ProductHandler) UpdateProduct(c *gin.Context) {
 	if req.Stock != nil {
 		product.Stock = *req.Stock
 	}
+	if req.CategoryID != nil {
+		product.CategoryID = *req.CategoryID
+	}
+	if req.BrandID != nil {
+		if _, err := h.brandService.GetBrandByID(c, *req.BrandID); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid brand_id"})
+			return
+		}
+		product.BrandID = *req.BrandID
+	}
+	if req.SrcMainImg != nil {
+		product.SrcMainImg = *req.SrcMainImg
+	}
 
 	if err := h.productService.UpdateProduct(c, product); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
@@ -142,17 +169,33 @@ func (h *ProductHandler) GetProduct(c *gin.Context) {
 }
 
 func (h *ProductHandler) GetProducts(c *gin.Context) {
-	limit, _ := strconv.Atoi(c.Query("limit"))
-	offset, _ := strconv.Atoi(c.Query("offset"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	search := c.Query("q")
+	sort := c.Query("sort")
 
-	if limit == 0 {
-		limit = 20
-	}
-	if offset < 0 {
-		offset = 0
+	var categoryIDs []uint
+	if slug := c.Query("category"); slug != "" {
+		cat, err := h.categoryService.GetCategoryBySlug(c.Request.Context(), slug)
+		if err != nil {
+			c.JSON(http.StatusOK, []model.Product{})
+			return
+		}
+		ids, err := h.categoryService.ListSubtreeCategoryIDs(c.Request.Context(), cat.ID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			return
+		}
+		categoryIDs = ids
 	}
 
-	products, err := h.productService.GetProducts(c, limit, offset)
+	products, err := h.productService.ListProducts(c, service.ProductListParams{
+		Limit:       limit,
+		Offset:      offset,
+		CategoryIDs: categoryIDs,
+		Search:      search,
+		Sort:        sort,
+	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
